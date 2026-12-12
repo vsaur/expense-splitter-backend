@@ -1,181 +1,103 @@
-# 💰 Expense Splitter & Settlement App
+# Expense Splitter & Settlement App
 
-A full stack expense splitting application similar to Splitwise — built with Java Spring Boot and HTML/CSS/JS.
+A full-stack Splitwise-style app. Create a group, add friends, log shared expenses, and see who owes whom. Built with Spring Boot and a plain HTML/CSS/JS frontend.
 
-Users can create groups, add expenses, and the system automatically calculates who owes whom and minimizes settlement transactions.
+**Live demo:** [chimerical-dusk-b4b5f4.netlify.app](https://chimerical-dusk-b4b5f4.netlify.app)
+**Backend API:** [expense-splitter-backend-production-9309.up.railway.app](https://expense-splitter-backend-production-9309.up.railway.app)
 
-🔗 **Live Demo:** [chimerical-dusk-b4b5f4.netlify.app](https://chimerical-dusk-b4b5f4.netlify.app)
-🔧 **Backend API:** [expense-splitter-backend-production-9309.up.railway.app](https://expense-splitter-backend-production-9309.up.railway.app)
+## Features
 
----
----
+- Register and log in with **JWT** authentication
+- Create groups like "Goa Trip" or "Flat Expenses" and add members by email
+- Add an expense and it is **split equally** among the selected members; the payer's own share is marked settled automatically
+- A Settlements tab shows who owes whom, and each person can settle their own debt in one click
+- Every endpoint is protected by Spring Security, and only group members can see a group's data
 
-## 🚀 Features
+## Architecture
 
-- Users register and log in with **JWT authentication**
-- Create groups like **"Goa Trip"** or **"Flat Expenses"**
-- Add members to groups by their email
-- Add expenses — system **automatically splits equally** among selected members
-- Payer's share is **auto-marked as settled**
-- View who owes whom and how much in the **Settlements tab**
-- Settle up with **one click**
-- Every endpoint **secured with Spring Security** — no unauthorized access
+```mermaid
+flowchart LR
+    FE[Frontend - HTML/CSS/JS on Netlify] -->|REST + JWT| F[JwtAuthenticationFilter]
+    F --> C[Controllers: Auth, Group, Expense, Settlement]
+    C --> S[Services]
+    S --> R[Repositories - Spring Data JPA]
+    R --> DB[(MySQL)]
+    S -.configured.-> RD[(Redis)]
+```
 
----
+Backend layers: **controller** (HTTP) → **service** (business logic) → **repository** (database). DTOs keep request and response shapes separate from entities, and a global exception handler maps errors to clean 400/403/404/409 responses.
 
-## 📄 File Overview
+## Login flow
 
-### 🔧 Backend
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant A as AuthController
+    participant J as JwtUtil
+    participant F as JwtAuthenticationFilter
+    U->>A: POST /api/auth/login (email, password)
+    A->>A: check BCrypt hash
+    A->>J: generate token (24h expiry)
+    A-->>U: JWT
+    U->>F: any request with Authorization: Bearer token
+    F->>J: validate token
+    F-->>U: request continues, or 401
+```
 
-| File | Description |
-|------|-------------|
-| `src/main/java/.../controller/AuthController.java` | REST endpoints for register and login |
-| `src/main/java/.../controller/GroupController.java` | REST endpoints for group management |
-| `src/main/java/.../controller/ExpenseController.java` | REST endpoints for expense management |
-| `src/main/java/.../controller/SettlementController.java` | REST endpoints for settlements |
-| `src/main/java/.../service/UserService.java` | Business logic for auth — register, login |
-| `src/main/java/.../service/GroupService.java` | Business logic for groups and members |
-| `src/main/java/.../service/ExpenseService.java` | Business logic for expenses and splits |
-| `src/main/java/.../service/SettlementService.java` | Business logic for settlement calculation |
-| `src/main/java/.../repository/UserRepository.java` | Database queries for users |
-| `src/main/java/.../repository/GroupRepository.java` | Database queries for groups |
-| `src/main/java/.../repository/GroupMemberRepository.java` | Database queries for group members |
-| `src/main/java/.../repository/ExpenseRepository.java` | Database queries for expenses |
-| `src/main/java/.../repository/ExpenseSplitRepository.java` | Database queries for expense splits |
-| `src/main/java/.../model/User.java` | User entity — maps to users table |
-| `src/main/java/.../model/Group.java` | Group entity — maps to expense_groups table |
-| `src/main/java/.../model/GroupMember.java` | GroupMember entity — maps to group_members table |
-| `src/main/java/.../model/Expense.java` | Expense entity — maps to expenses table |
-| `src/main/java/.../model/ExpenseSplit.java` | ExpenseSplit entity — maps to expense_splits table |
-| `src/main/java/.../security/JwtUtil.java` | Generates and validates JWT tokens |
-| `src/main/java/.../security/JwtAuthenticationFilter.java` | Intercepts every request and verifies token |
-| `src/main/java/.../security/SecurityConfig.java` | Spring Security rules and configuration |
-| `src/main/java/.../security/PasswordConfig.java` | BCrypt password encoder configuration |
-| `src/main/java/.../exception/GlobalExceptionHandler.java` | Catches all exceptions and returns clean errors |
-| `src/main/java/.../exception/ResourceNotFoundException.java` | Thrown when a resource is not found — 404 |
-| `src/main/java/.../exception/EmailAlreadyExistsException.java` | Thrown when email is already registered — 409 |
-| `src/main/java/.../exception/UnauthorizedException.java` | Thrown when action is not permitted — 403 |
-| `src/main/java/.../dto/request/RegisterRequest.java` | DTO for incoming register data |
-| `src/main/java/.../dto/request/LoginRequest.java` | DTO for incoming login data |
-| `src/main/java/.../dto/request/CreateGroupRequest.java` | DTO for incoming create group data |
-| `src/main/java/.../dto/request/AddMemberRequest.java` | DTO for incoming add member data |
-| `src/main/java/.../dto/request/AddExpenseRequest.java` | DTO for incoming add expense data |
-| `src/main/java/.../dto/response/AuthResponse.java` | DTO for returning JWT token |
-| `src/main/java/.../dto/response/UserResponse.java` | DTO for returning user data — no password |
-| `src/main/java/.../dto/response/GroupResponse.java` | DTO for returning group data |
-| `src/main/java/.../dto/response/ExpenseResponse.java` | DTO for returning expense data |
-| `src/main/java/.../dto/response/SplitResponse.java` | DTO for returning split and settlement data |
-| `src/main/resources/application.properties` | App configuration — database, Redis, JWT |
-| `pom.xml` | Maven dependencies and project configuration |
+## Data model
 
-### 🌐 Frontend
+```mermaid
+erDiagram
+    USER ||--o{ GROUP_MEMBER : joins
+    GROUP ||--o{ GROUP_MEMBER : has
+    GROUP ||--o{ EXPENSE : contains
+    USER ||--o{ EXPENSE : paid_by
+    EXPENSE ||--o{ EXPENSE_SPLIT : divided_into
+    USER ||--o{ EXPENSE_SPLIT : owes
+    EXPENSE_SPLIT {
+        decimal amountOwed
+        boolean isSettled
+    }
+```
 
-| File | Description |
-|------|-------------|
-| `frontend/index.html` | Login page for existing users |
-| `frontend/register.html` | Registration page for new users |
-| `frontend/dashboard.html` | Main dashboard showing all groups |
-| `frontend/group.html` | Group details with expenses and settlements |
-| `frontend/css/style.css` | All styling for the entire frontend |
-| `frontend/js/api.js` | All API calls to the Spring Boot backend |
-| `frontend/js/auth.js` | Login and register page logic |
-| `frontend/js/dashboard.js` | Dashboard page logic |
-| `frontend/js/group.js` | Group details page logic |
+Five tables: `users`, `expense_groups`, `group_members`, `expenses`, `expense_splits`. The split table is what drives settlements: each row says "this user owes this amount for this expense, settled or not".
 
----
+## Tech stack
 
-## 🧑‍💻 How to Run
+Java 17, Spring Boot 3, Spring Security + JWT (jjwt), BCrypt, Spring Data JPA / Hibernate, MySQL 8, Redis (configured), Maven, Docker, HTML/CSS/JavaScript. Backend on Railway, frontend on Netlify.
 
-### ⚙️ Backend
+## Project structure
 
-1. Make sure you have **Java 17**, **MySQL 8.0**, **Docker** and **Maven** installed.
+```
+src/main/java/com/saurav/expensesplitter/
+├── controller/   Auth, Group, Expense, Settlement
+├── service/      business logic
+├── repository/   Spring Data JPA interfaces
+├── model/        User, Group, GroupMember, Expense, ExpenseSplit
+├── dto/          request and response objects
+├── security/     JwtUtil, JwtAuthenticationFilter, SecurityConfig, PasswordConfig
+└── exception/    global handler + custom exceptions
+frontend/         login, register, dashboard and group pages
+```
 
-2. Start Redis using Docker:
+## Run it locally
+
 ```bash
+# Redis
 docker run -d -p 6379:6379 redis
-```
 
-3. Create the MySQL database:
-```sql
+# MySQL
 CREATE DATABASE expense_splitter;
-```
 
-4. Open `src/main/resources/application.properties` and update:
-```properties
-spring.datasource.url=jdbc:mysql://localhost:3306/expense_splitter
-spring.datasource.username=root
-spring.datasource.password=YOUR_MYSQL_PASSWORD
-```
-
-5. Run the backend:
-```bash
+# set DB_URL, DB_USERNAME, DB_PASSWORD (or edit application.properties), then:
 mvn spring-boot:run
 ```
 
-Backend starts on `http://localhost:8080`
+Backend runs on `http://localhost:8080`. Open `frontend/index.html` in a browser, register, and start a group.
 
-### 🌐 Frontend
+## Things I want to improve next
 
-1. Open `frontend/index.html` in any modern web browser.
-2. Register a new account or login with existing credentials.
-3. Create a group, add members, add expenses and track settlements.
-
----
-
-## 📬 API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | /api/auth/register | Register a new user |
-| POST | /api/auth/login | Login and receive JWT token |
-| POST | /api/groups | Create a new group |
-| GET | /api/groups/my | Get all groups for logged in user |
-| GET | /api/groups/{id} | Get group details by id |
-| POST | /api/groups/{id}/members | Add a member to a group |
-| POST | /api/groups/{id}/expenses | Add an expense to a group |
-| GET | /api/groups/{id}/expenses | Get all expenses in a group |
-| GET | /api/settlements/group/{id} | Get all unsettled debts in a group |
-| PUT | /api/settlements/settle/{id} | Mark a debt as settled |
-
----
-
-## 🛠️ Tech Stack
-
-| Layer | Technology |
-|-------|------------|
-| Language | Java 17 |
-| Backend Framework | Spring Boot 3 |
-| Security | Spring Security 7, JWT |
-| ORM | Hibernate 7, JPA |
-| Database | MySQL 8.0 |
-| Cache | Redis 7 |
-| Build Tool | Maven |
-| Frontend | HTML5, CSS3, JavaScript |
-
----
-## 📸 Screenshots
-
-### 🔐 Login Page
-<p align="center">
-  <img src="frontend/images/login.png" alt="Login" width="400"/>
-</p>
-
-### 📝 Register Page
-<p align="center">
-  <img src="frontend/images/register.png" alt="Register" width="400"/>
-</p>
-
-### 🏠 Dashboard
-<p align="center">
-  <img src="frontend/images/dashboard.png" alt="Dashboard" width="400"/>
-</p>
-
-### 👥 Group Details
-<p align="center">
-  <img src="frontend/images/group.png" alt="Group" width="400"/>
-</p>
-
-## 👨‍💻 Author
-
-
----
+- Real **debt simplification** (reduce A→B, B→C to A→C) across a whole group
+- Use Redis for caching group balances
+- Locking on settle-up so a split cannot be settled twice by concurrent requests
+- Unit and integration tests
